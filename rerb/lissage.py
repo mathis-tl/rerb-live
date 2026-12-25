@@ -205,12 +205,11 @@ class Lisseur:
             }
 
     def importer(self, d):
-        """Remplace l'état (et les réglages) par celui d'un `exporter()`."""
+        """Remplace l'état par celui d'un `exporter()`. Les réglages restent ceux de cette instance : l'export les porte pour l'audit
+        seulement (sinon une constante changée dans le code ne prendrait jamais effet en production, où l'état survit aux déploiements)."""
         if d.get("v") != VERSION_FORMAT:
             raise ValueError(f"format de lissage inconnu : {d.get('v')!r}")
-        reglages = d["reglages"]
         with self._verrou:
-            self._reglages(reglages["tolerance_s"], reglages["rampe"], reglages["biais_s"], reglages["retenue_s"])
             self._adoptees = {(ref, gare): [_instant(s), _instant(r), _instant(c)] for ref, gare, s, r, c in d["adoptees"]}
             self._retenues = {(ref, gare): (_instant(s), _instant(r)) for ref, gare, s, r in d["retenues"]}
             self._courses = {ref: {"premiere": _instant(c["premiere"]), "derniere": _instant(c["derniere"]), "modifie": bool(c["modifie"]),
@@ -224,9 +223,10 @@ class Lisseur:
         """Le lissage ne doit jamais rendre un train « non placé » : une arrivée qui suivait le départ EFFECTIF (séjour raccourci, voir
         position.depart_effectif) de la gare d'avant dans les heures PRIM ne doit pas le précéder après lissage. Une incohérence déjà présente
         chez PRIM n'est pas touchée (estimer() la juge, et sa règle de séjour peut l'absorber). Ordre = celui des heures PRIM d'origine."""
-        if any(p.arrivee is None and p.depart is None for p in anciens):
+        desservis = [i for i, p in enumerate(anciens) if not p.annule]   # gare annulée : ignorée par estimer(), donc ici aussi
+        if not desservis or any(anciens[i].arrivee is None and anciens[i].depart is None for i in desservis):
             return nouveaux   # heures manquantes : estimer() refusera ce train de toute façon
-        ordre = sorted(range(len(nouveaux)), key=lambda i: anciens[i].arrivee or anciens[i].depart)
+        ordre = sorted(desservis, key=lambda i: anciens[i].arrivee or anciens[i].depart)
         sortie = list(nouveaux)
         dernier = ordre[-1]
 

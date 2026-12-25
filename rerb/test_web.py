@@ -725,6 +725,16 @@ class TestCodeCarte(unittest.TestCase):
         self.assertEqual([d(91), d(180), d(269)], ["sud"] * 3)
         self.assertIsNone(self._node("// --- direction", "// --- fin direction", "directionTrain({cap: null})"))
 
+    def test_direction_le_sens_du_serveur_l_emporte_sur_le_cap(self):
+        d = lambda t: self._node("// --- direction", "// --- fin direction", f"directionTrain({t})")
+        self.assertEqual(d("{sens: 'nord', cap: 180}"), "nord")
+        self.assertEqual(d("{sens: null, cap: 180}"), "sud")
+
+    def test_texte_du_retard(self):
+        m = lambda s: self._node("// --- retard", "// --- fin retard", f"minutes({s})")
+        self.assertEqual([m(x) for x in ("null", 0, -40, 59, 130, -130)], ["inconnu", "à l'heure", "à l'heure", "à l'heure", "+2 min", "-2 min"])
+        self.assertNotIn('"+" + Math.round(p.retard_s', self.js)
+
     def test_filtre_direction_garde_les_trains_sans_cap(self):
         g = lambda t, f: self._node("// --- direction", "// --- fin direction", f"garderTrain({t}, '{f}')")
         self.assertTrue(g("{cap: 10}", "tout"))

@@ -319,7 +319,8 @@ class TestRefus(unittest.TestCase):
         self.assertNonPlace(ou(t, "08:01:30"), "incohérentes")
 
     def test_13_train_annule(self):
-        t = base(B=passage("B", "08:03:00", "08:04:00", annule=True))
+        # toutes les gares annulées ; une seule gare annulée ne retire plus le train (test_corrections.py)
+        t = Train([passage("A", "08:00:00", "08:01:00", annule=True), passage("B", "08:03:00", "08:04:00", annule=True)], h("08:01:00"))
         self.assertNonPlace(ou(t, "08:01:30"), "annulé")
 
     def test_14_heures_manquantes(self):

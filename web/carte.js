@@ -144,8 +144,8 @@ function echelleTrain(zoom) {
 // --- fin échelle du train
 
 // --- direction
-// Sens de marche d'après le cap (degrés, 0 = nord) : la ligne va globalement du sud (Saint-Rémy) au nord (CDG, Mitry). Cap inconnu : jamais masqué.
-const directionTrain = t => (t.cap == null ? null : (t.cap < 90 || t.cap >= 270 ? "nord" : "sud"));
+// Sens de marche donné par le serveur (d'après les gares du trajet). Repli sur le cap (degrés, 0 = nord), faux dans les courbes. Tout inconnu : jamais masqué.
+const directionTrain = t => t.sens || (t.cap == null ? null : (t.cap < 90 || t.cap >= 270 ? "nord" : "sud"));
 const garderTrain = (t, filtre) => filtre === "tout" || directionTrain(t) === null || directionTrain(t) === filtre;
 // Une direction à la fois (bouton sur la carte) : pour l'instant les deux sens ne sont pas affichés ensemble.
 const DIRECTIONS = { nord: { titre: "vers le nord", detail: "Mitry-Claye · Aéroport CDG", autre: "sud" }, sud: { titre: "vers le sud", detail: "Massy · Saint-Rémy · Robinson", autre: "nord" } };
@@ -950,7 +950,9 @@ function phraseEtat(t) {
 const $ = id => document.getElementById(id);
 // Toute donnée venue de PRIM (références de course, gares, motifs) est échappée avant d'entrer dans du HTML.
 const esc = x => sansTiretLong(x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function minutes(s) { return s == null ? "inconnu" : (s >= 0 ? "+" : "-") + Math.round(Math.abs(s) / 60) + " min"; }
+// --- retard
+function minutes(s) { return s == null ? "inconnu" : Math.abs(s) < 60 ? "à l'heure" : (s >= 0 ? "+" : "-") + Math.round(Math.abs(s) / 60) + " min"; }
+// --- fin retard
 
 function ligneGroupe(m) {   // un train d'un groupe de la bulle ; toute donnée PRIM passe par esc()
   return '<div class="special"><b>' + esc(m.etat) + esc(suffixeEtiquettes(m)) + "</b> : " + esc(m.gare || "?")
@@ -962,7 +964,7 @@ function corpsTrain(t) {   // toute donnée PRIM passe par esc()
   const age = t.age_s == null ? "inconnu" : "il y a " + Math.max(0, Math.round(t.age_s / 60)) + " min";
   return `<p class="bulle-etat">${esc(phraseEtat(t))}</p><dl class="bulle-liste">`
     + (t.gare_suivante && !t.retenu && t.etat === "à quai" ? ligne("Ensuite", esc(t.gare_suivante)) : "")
-    + ligne("Retard", esc(minutes(t.retard_s))) + ligne("Relevé", age) + ligne("Position", "±44 s, au pire ±117 s") + "</dl>"
+    + ligne("Retard", esc(minutes(t.retard_s))) + ligne("Relevé", age) + ligne("Position", "±44 s (1 fois sur 2), ±117 s (9 fois sur 10)") + "</dl>"
     + etiquettes(t).map(e => `<p class="bulle-avert"><b>${esc(e.libelle)}</b> ${esc(e.note)}</p>`).join("")
     + (t.horaires_incoherents ? `<p class="bulle-avert"><b>Attention</b> ${esc(t.motif_vitesse)}</p>` : "")
     + (t.reconstruit ? `<p class="bulle-avert">Heures reconstruites (gare retirée par PRIM).</p>` : "")
@@ -1058,7 +1060,7 @@ function afficherProchains() {
     const droite = noeud("td");
     if (p.annule) droite.append(noeud("span", "annulé", "badge annule"));
     else if (p.retard_s == null) droite.append(noeud("span", "retard ?", "note"));
-    else droite.append(noeud("span", Math.abs(p.retard_s) < 60 ? "à l'heure" : "+" + Math.round(p.retard_s / 60) + " min", Math.abs(p.retard_s) < 60 ? "ponctuel" : "retard"));
+    else droite.append(noeud("span", minutes(p.retard_s), p.retard_s < 60 ? "ponctuel" : "retard"));
     tr.append(droite);
     tr.addEventListener("click", () => { if (trainAffiche(p.course)) { suivreTrain(p.course); return; } selection = p.course; majFiche(); afficherProchains(); afficher(); });
     return tr;

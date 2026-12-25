@@ -177,12 +177,18 @@ label.choix input { margin: 0; accent-color: var(--accent); }
 #carte.vitrine #barre-haut, #carte.vitrine #commandes-carte, #carte.vitrine #dock, #carte.vitrine #panneau-prochains { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #barre-haut, #commandes-carte, #dock, #panneau-prochains { transition: none; } }
 
-/* --- petits écrans (version mobile à venir : ici seulement de quoi ne pas déborder) */
+/* --- petits écrans : recherche et direction empilées à gauche des commandes ; Prochains trains en bas, rubriques juste au-dessus */
 @media (max-width: 760px) {
-  #barre-haut { max-width: calc(100% - 80px); flex-direction: column; align-items: stretch; left: 12px; transform: none; }
+  #barre-haut { width: calc(100% - 80px); max-width: none; flex-direction: column; align-items: stretch; left: 12px; transform: none; }
   #recherche-boite { width: 100%; }
-  #bandeaux { top: 112px; width: calc(100% - 100px); left: 12px; transform: none; }
+  #direction-boite { height: auto; margin: -1px 0 0; white-space: normal; font-size: 13px; line-height: 1.25; }
+  #direction-texte { flex: 1; min-width: 0; padding: 6px 0; }
+  #direction-boite button { flex: none; width: 104px; height: auto; min-height: 44px; align-self: stretch; padding: 6px 10px; font-size: 13px; }
+  #bandeaux { top: 138px; width: calc(100% - 84px); left: 12px; transform: none; }
+  #etat-donnees { top: 222px; bottom: auto; left: 12px; right: 12px; transform: none; }
   #bulle { width: min(300px, calc(100% - 24px)); }
-  #panneau-prochains { left: 12px; right: 12px; width: auto; bottom: 64px; }   /* mobile à venir : l'onglet passe au-dessus du dock */
+  #panneau-prochains, #dock { left: 12px; right: 12px; width: auto; max-width: none; }
+  #dock { bottom: 58px; max-height: calc(100% - 270px); }
+  #carte:has(#d-prochains[open]) #dock { display: none; }   /* ouvert, Prochains trains prend toute la place du bas */
   .carte-accueil { left: 16px; }
 }

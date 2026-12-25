@@ -488,7 +488,7 @@ class TestSauvegardeLissage(unittest.TestCase):
 
     def test_round_trip_donne_le_meme_comportement(self):
         original = self.etat_riche()
-        copie = Lisseur()
+        copie = lisseur(tolerance_s=15.0)   # les réglages viennent de l'instance, pas de l'export
         copie.importer(json.loads(json.dumps(original.exporter())))
         self.assertEqual(copie.exporter(), original.exporter())
         for t in range(90, 700, 7):
