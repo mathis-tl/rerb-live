@@ -313,10 +313,12 @@ class TestRefus(unittest.TestCase):
         t = base(C=passage("C", "08:03:30", None))
         self.assertEqual(ou(t, "08:01:30").etat, Etat.EN_ROUTE)
 
-    def test_12b_heures_incoherentes_depart_avant_arrivee(self):
-        # B part à 08:02:00 avant d'être arrivé (08:03:00)
+    def test_12b_depart_avant_arrivee_repare(self):
+        # B part à 08:02:00 avant d'être arrivé (08:03:00) : l'arrivée fait foi (25/12/2026, avant : train refusé)
         t = base(B=passage("B", "08:03:00", "08:02:00"))
-        self.assertNonPlace(ou(t, "08:01:30"), "incohérentes")
+        self.assertEqual(ou(t, "08:01:30").etat, Etat.EN_ROUTE)
+        self.assertEqual(ou(t, "08:03:10").etat, Etat.A_QUAI)
+        self.assertTrue(ou(t, "08:03:10").repare)
 
     def test_13_train_annule(self):
         # toutes les gares annulées ; une seule gare annulée ne retire plus le train (test_corrections.py)

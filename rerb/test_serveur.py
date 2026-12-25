@@ -323,7 +323,7 @@ class TestCalculerTrains(unittest.TestCase):
         self.assertAlmostEqual(t["lat"], 48.5)
 
     def test_incertitude_absente_si_non_place(self):
-        r = releve_de(course("T1", [appel(A, 100, 60), appel(B, 300, 360)]))   # départ avant l'arrivée : heures incohérentes
+        r = releve_de(course("T1", [appel(A, 0, 400), appel(B, 300, 460)]))   # arrivée à B avant le départ de A : heures incohérentes
         t = calculer_trains(r, T0 + timedelta(seconds=180), distance, localiser, nom)[0]
         self.assertEqual(t["etat"], Etat.NON_PLACE.value)
         self.assertIsNone(t["incertitude"])

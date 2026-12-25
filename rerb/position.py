@@ -9,7 +9,7 @@ Qui fait quoi :
 • distance_depuis_reseau : adapte un Reseau (numéros de gares) aux identifiants PRIM.
 
 Décisions du 13/11/2026 : origine sans arrivée -> arrivée = départ ; terminus sans départ ->
-départ = arrivée ; heures incohérentes ou train annulé -> « non placé » avec motif (une gare annulée est
+départ = arrivée ; arrivée avant le départ de la gare d'avant ou train annulé -> « non placé » avec motif (une gare annulée est
 ignorée, le train roule entre les autres : 25/12/2026, voir passages_desservis) ; données plus
 vieilles que 15 min -> drapeau « périmé » (train placé quand même) ; gare précédente retirée ->
 « position inconnue ».
@@ -175,20 +175,26 @@ def estimer(train, t, distance, seuil_perime=SEUIL_PERIME):
     dernier = len(ordre) - 1
     for i, p in enumerate(ordre):
         arrivee, depart = p.arrivee, p.depart
+        repare = p.repare
         if arrivee is None and i == 0:
             arrivee = depart
         if depart is None and i == dernier:
             depart = arrivee + SEJOUR_TERMINUS   # PRIM ne donne pas de départ au terminus : le train reste à quai un moment avant de disparaître
         elif arrivee is not None and depart is not None and i < dernier:
             depart = depart_effectif(p.gare, arrivee, depart)   # arrêt annoncé trop long : ramené au séjour mesuré, jamais d'allongement
-        if arrivee is None or depart is None:
-            return _non_place("heures manquantes", perime)
-        horaires.append((p.gare, arrivee, depart, p.reconstruit, p.repare))
+        # Ancien terminus d'un trajet prolongé : PRIM n'y met pas de départ, ou laisse le départ théorique, antérieur à l'arrivée révisée.
+        # L'arrivée fait foi (25/12/2026) ; sans arrivée, le train est réputé arrivé à l'heure de son départ.
+        if arrivee is None:
+            arrivee, repare = depart, True
+        elif depart is None or depart < arrivee:
+            depart, repare = arrivee + (SEJOUR_TERMINUS if i == dernier else sejour_gare(p.gare)), True
+            suivante = None if i == dernier else ordre[i + 1].arrivee
+            if suivante is not None and arrivee <= suivante < depart:
+                depart = suivante
+        horaires.append((p.gare, arrivee, depart, p.reconstruit, repare))
 
-    # cohérence : on repart après être arrivé, et on arrive après être reparti de la gare d'avant
-    for i, (_, arrivee, depart, _r, _p) in enumerate(horaires):
-        if depart < arrivee:
-            return _non_place("heures incohérentes", perime)
+    # cohérence : on arrive après être reparti de la gare d'avant
+    for i, (_, arrivee, _d, _r, _p) in enumerate(horaires):
         if i > 0 and arrivee < horaires[i - 1][2]:
             return _non_place("heures incohérentes", perime)
 
