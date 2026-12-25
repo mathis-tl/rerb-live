@@ -155,8 +155,8 @@ class TestMemoire(unittest.TestCase):
         self.assertEqual(sorted(par_gare(out)), ["B", "C", "D"])
         self.assertNotEqual(estimer(out, h("08:05:00"), distance).etat, Etat.NON_PLACE)
 
-    def test_m11b_gare_annulee_dans_le_releve_courant_reste_refusee(self):
-        # la règle du cadrage ne change pas : une gare annulée dans le relevé courant fait refuser le train
+    def test_m11b_une_seule_gare_desservie_reste_refusee(self):
+        # A annulée, il ne reste que B : pas de trajet à placer
         m = Memoire()
         out = m.consolider("k", train(Passage("A", None, h("08:00:00"), annule=True), B()))
         self.assertEqual(estimer(out, h("08:01:00"), distance).etat, Etat.NON_PLACE)

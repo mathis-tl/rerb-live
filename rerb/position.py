@@ -9,7 +9,8 @@ Qui fait quoi :
 • distance_depuis_reseau : adapte un Reseau (numéros de gares) aux identifiants PRIM.
 
 Décisions du 13/11/2026 : origine sans arrivée -> arrivée = départ ; terminus sans départ ->
-départ = arrivée ; heures incohérentes ou train annulé -> « non placé » avec motif ; données plus
+départ = arrivée ; heures incohérentes ou train annulé -> « non placé » avec motif (une gare annulée est
+ignorée, le train roule entre les autres : 25/12/2026, voir passages_desservis) ; données plus
 vieilles que 15 min -> drapeau « périmé » (train placé quand même) ; gare précédente retirée ->
 « position inconnue ».
 """
@@ -87,6 +88,12 @@ class Estimation:
     retenu: bool = False               # en route mais à l'arrêt en pleine voie : PRIM a repoussé l'arrivée de plus de 120 s
 
 
+def passages_desservis(train):
+    """Passages non annulés. Un train raccourci ou sans arrêt à une gare garde ses autres passages ; PRIM laisse à la gare annulée son
+    heure théorique, qui peut tomber entre deux heures révisées : elle ne doit donc jamais entrer dans l'ordre des gares."""
+    return [p for p in train.passages if not p.annule]
+
+
 def sejour_gare(gare):
     """Séjour à quai retenu pour une gare : 30 s si elle est dans GARES_DENSES, sinon 25 s (identifiant illisible compris)."""
     try:
@@ -151,16 +158,17 @@ def estimer(train, t, distance, seuil_perime=SEUIL_PERIME):
 
     if not train.passages:
         return _non_place("aucun passage", perime)
-    if any(p.annule for p in train.passages):
+    passages = passages_desservis(train)
+    if len(passages) < len(train.passages) and len(passages) < 2:   # moins de deux gares desservies : plus de trajet
         return _non_place("train annulé", perime)
 
     # trier par heure (53 trains sur 56 arrivent en désordre), sans heure -> manquantes
     def cle(p):
         return p.arrivee or p.depart
 
-    if any(cle(p) is None for p in train.passages):
+    if any(cle(p) is None for p in passages):
         return _non_place("heures manquantes", perime)
-    ordre = sorted(train.passages, key=cle)
+    ordre = sorted(passages, key=cle)
 
     # origine sans arrivée -> arrivée = départ ; terminus sans départ -> départ = arrivée
     horaires = []
@@ -259,6 +267,22 @@ class Reseau:
             gares.append(b)
             b = parents[b]
         return gares[::-1]
+
+
+def sens_depuis_reseau(reseau, centre, nord):
+    """-> sens(gare_a, gare_b) : « nord », « sud » ou None (inconnu). Numéros de gares. Rang d'une gare = distance à `centre`, comptée
+    négativement si le chemin vers `nord` (gare voisine au nord) passe par `centre`. Ne dépend pas des courbes de la voie."""
+    def rang(gare):
+        d = reseau.distance(gare, centre)
+        return -d if centre in reseau.chemin(gare, nord) else d
+
+    def sens(a, b):
+        try:
+            ecart = rang(b) - rang(a)
+        except DistanceInconnue:
+            return None
+        return None if ecart == 0 else ("nord" if ecart > 0 else "sud")
+    return sens
 
 
 def distance_depuis_reseau(reseau):

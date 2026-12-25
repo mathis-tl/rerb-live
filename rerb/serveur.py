@@ -36,8 +36,9 @@ from geometry import Geometry, NoValidDistance, _dist, load_morceaux, point_a_di
 from lissage import Lisseur
 from magasin import ErreurMagasin, MagasinLocal
 from memoire import Memoire, train_depuis_json, train_vers_json
-from position import DistanceInconnue, Etat, Reseau, distance_depuis_reseau, estimer, lire_train
-from stops import load_stops, stop_area_number
+from position import (DistanceInconnue, Etat, Reseau, distance_depuis_reseau, estimer, lire_train, passages_desservis,
+                      sens_depuis_reseau)
+from stops import StopNotFound, load_stops, stop_area_number
 from troncon import cap_degres, chemin_troncon
 
 RACINE = Path(__file__).resolve().parents[1]
@@ -163,12 +164,13 @@ def consolider_livraison(livraison, memoire):
 
 def _gare_suivante(train, gare):
     """Gare qui suit `gare` dans l'ordre des heures du train, ou None (terminus)."""
-    ordre = [p.gare for p in sorted(train.passages, key=lambda p: p.arrivee or p.depart)]
+    ordre = [p.gare for p in sorted(passages_desservis(train), key=lambda p: p.arrivee or p.depart)]
     i = ordre.index(gare)
     return ordre[i + 1] if i + 1 < len(ordre) else None
 
 
 DEMI_VOIE_M = 170.0   # demi-longueur du tracé de voie envoyé avec chaque train : demi-rame (52 m) + déplacement entre deux relevés (≤ 100 m) + marge
+CHATELET, GARE_DU_NORD = "45102", "462394"   # repères du sens de marche (voir position.sens_depuis_reseau)
 PAS_VOIE_M = 8.0      # un point tous les 8 m : assez fin pour les courbes (rayon ≥ 100 m), corde d'un bogie de 18,5 m
 VITESSE_MAX_MS = 33.0   # 119 km/h : vitesse maximale du RER B (120 km/h) ; plancher de durée (distance / 33) et repli si tronçon inconnu
 TABLE_DUREES = RACINE / "rerb" / "donnees" / "duree_min_troncon.json"   # durée minimale plausible par tronçon (correction estimée)
@@ -233,6 +235,16 @@ def _incertitude(train, maintenant, distance, localiser, duree_min):
             "p90": [pt for _d, pt in points]}
 
 
+def _sens(train, localiser):
+    """« nord », « sud » ou None (inconnu), d'après la première et la dernière gare desservies du relevé consolidé."""
+    fonction = getattr(localiser, "sens", None)
+    passages = [p for p in passages_desservis(train) if p.arrivee or p.depart]
+    if fonction is None or len(passages) < 2:
+        return None
+    ordre = sorted(passages, key=lambda p: p.arrivee or p.depart)
+    return fonction(ordre[0].gare, ordre[-1].gare)
+
+
 def calculer_trains(releve, maintenant, distance, localiser, nom_gare, duree_min=None, lisseur=None):
     """Un dict par train du relevé, à l'instant `maintenant`. `localiser(gare, gare_suivante, distance_m)` ->
     (lat, lon, cap en degrés ou None) ; il peut lever une erreur de géométrie : le train reste dans la liste,
@@ -284,7 +296,7 @@ def calculer_trains(releve, maintenant, distance, localiser, nom_gare, duree_min
             "correction_estimee": corrige, "duree_min_s": minimum_s, "source_duree_min": source_min,
             "gare": _nom_sur(nom_gare, e.gare),
             "gare_suivante": _nom_sur(nom_gare, e.gare_suivante),
-            "lat": lat, "lon": lon, "cap": cap, "voie": trace_voie, "terminus": terminus,
+            "lat": lat, "lon": lon, "cap": cap, "sens": _sens(train, localiser), "voie": trace_voie, "terminus": terminus,
             "retard_s": retard,
             "donnees_anciennes": e.perime,   # relevé de la course vieux de plus de 15 min (SEUIL_PERIME) ; remplace « périmé », mot trompeur
             "perime": e.perime,              # ancien nom, conservé un temps pour la compatibilité (la page ne le lit plus)
@@ -698,6 +710,14 @@ def construire_contexte(csv_gares=CSV_GARES, trace=TRACE):
         points = [avec_decalage(debut + (fin - debut) * k / n) for k in range(n + 1)]
         return [[round(lon, 6), round(lat, 6)] for lat, lon in points]
     localiser.voie = voie
+    sens_numeros = functools.lru_cache(maxsize=None)(sens_depuis_reseau(reseau, CHATELET, GARE_DU_NORD))
+
+    def sens(ref_a, ref_b):
+        try:
+            return sens_numeros(stop_area_number(ref_a), stop_area_number(ref_b))
+        except StopNotFound:
+            return None
+    localiser.sens = sens
 
     def nom_gare(ref):
         return gares[stop_area_number(ref)].name

@@ -96,15 +96,18 @@ class Memoire:
                     if p.arrivee is None and p.depart is None and not p.annule and p.gare in connues else p
                     for p in train.passages]
         nouveaux = sorted(passages, key=_cle_temps)
-        presentes = {p.gare for p in passages}
-        retirees = []
-        for i, p in enumerate(self._precedent.get(cle, [])):
-            if p.gare in presentes:
-                retirees = self._precedent[cle][:i]
-                break
-        # une gare annulée n'a pas été desservie : on ne la garde pas (sinon tout le train serait refusé)
-        retirees = [replace(p, reconstruit=True) for p in retirees if not p.annule]
-        suivante = nouveaux[0].arrivee or nouveaux[0].depart
+        # Une gare annulée n'a pas été desservie : elle n'est ni gardée, ni prise comme repère (son heure théorique peut précéder
+        # celle d'une gare déjà passée, qui serait alors oubliée ou ramenée en arrière).
+        desservies = [p for p in nouveaux if not p.annule]
+        presentes, annulees = {p.gare for p in desservies}, {p.gare for p in passages if p.annule}
+        anciennes = [p for p in self._precedent.get(cle, []) if not p.annule and p.gare not in annulees]
+        connues_avant = {p.gare for p in self._precedent.get(cle, [])}
+        if desservies:
+            ancre = next((i for i, p in enumerate(anciennes) if p.gare in presentes), 0)
+        else:   # il ne reste que des gares annulées : le train finit à la dernière gare desservie
+            ancre = len(anciennes) if annulees & connues_avant else 0
+        retirees = [replace(p, reconstruit=True) for p in anciennes[:ancre]]
+        suivante = (desservies[0].arrivee or desservies[0].depart) if desservies else None
         for i in range(len(retirees) - 1, -1, -1):
             p = retirees[i]
             depart, arrivee, change = p.depart, p.arrivee, False

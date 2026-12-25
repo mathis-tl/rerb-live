@@ -77,16 +77,34 @@ class _Etat:
     compte: int = 0   # compteur PRIM du jour, lu sous verrou seulement
 
 
-def _copie_lisseur(lisseur):
+def _lire_lisseur(export):
     copie = Lisseur()
-    copie.importer(lisseur.exporter())
+    copie.importer(export)
     return copie
+
+
+def _lire_memoire(export):
+    copie = Memoire()
+    copie.importer(export)
+    return copie
+
+
+def _copie_lisseur(lisseur):
+    return _lire_lisseur(lisseur.exporter())
 
 
 def _copie_memoire(memoire):
-    copie = Memoire()
-    copie.importer(memoire.exporter())
-    return copie
+    return _lire_memoire(memoire.exporter())
+
+
+def _importer_ou_none(texte, lire):
+    """Valeur compressée du magasin -> objet, ou None si elle est absente ou illisible."""
+    if texte is None:
+        return None
+    try:
+        return lire(decompresser_json(texte))
+    except (ErreurMagasin, *ERREURS_LECTURE):
+        return None
 
 
 def _bloc_quota(instant, quota):
@@ -138,13 +156,12 @@ class Relayeur:
         cle_compte = self._plafond.cle(maintenant)
         cles = CLES_LECTURE + ((CLE_MEMOIRE, cle_compte) if complet else ())
         valeurs = dict(zip(cles, self._magasin.lire_plusieurs(cles)))
+        # Relevé, lissage et mémoire se refont à partir de PRIM : illisibles (format d'une autre version du code), ils comptent comme absents.
+        # INVARIANT : ce qui protège le quota (blocage, dernière tentative, compteur) reste strict : illisible = aucun appel PRIM.
+        lisseur = _importer_ou_none(valeurs[CLE_LISSEUR], _lire_lisseur) or Lisseur()
+        memoire = _importer_ou_none(valeurs[CLE_MEMOIRE] if complet else None, _lire_memoire) or Memoire()
+        releve = _importer_ou_none(valeurs[CLE_RELEVE], Releve.importer)
         try:
-            lisseur, memoire = Lisseur(), Memoire()
-            if valeurs[CLE_LISSEUR] is not None:
-                lisseur.importer(decompresser_json(valeurs[CLE_LISSEUR]))
-            if complet and valeurs[CLE_MEMOIRE] is not None:
-                memoire.importer(decompresser_json(valeurs[CLE_MEMOIRE]))
-            releve = None if valeurs[CLE_RELEVE] is None else Releve.importer(decompresser_json(valeurs[CLE_RELEVE]))
             derniere = None if valeurs[CLE_DERNIERE_TENTATIVE] is None else datetime.fromisoformat(valeurs[CLE_DERNIERE_TENTATIVE])
             blocage = valeurs[CLE_BLOCAGE]
             blocage_jusqu = None if blocage is None or "jusqu" not in blocage else datetime.fromisoformat(blocage["jusqu"])
