@@ -72,6 +72,24 @@ class TestGareAnnulee(unittest.TestCase):
         out = m.consolider("k", Train([p("C", 8, True)], h(5)))
         self.assertEqual([x.gare for x in out.passages if not x.annule], ["A", "B"])
 
+    def test_memoire_trajet_raccourci_puis_retabli(self):
+        # 25/12 : limité à B (arrivée sans départ), C et D annulées ; PRIM rétablit la suite alors que B est passée
+        m = Memoire()
+        m.consolider("k", Train([p("A", 0), Passage("B", h(4), None), p("C", 8, True), p("D", 12, True)], T0))
+        out = m.consolider("k", Train([p("C", 10), p("D", 14)], h(5)))
+        self.assertEqual([x.gare for x in out.passages], ["A", "B", "C", "D"])
+        e = estimer(out, h(7), trois_km)
+        self.assertEqual((e.etat, e.gare, e.gare_suivante, e.repare), (Etat.EN_ROUTE, "B", "C", True))
+
+    def test_depart_theorique_avant_l_arrivee_revisee(self):
+        t = Train([Passage("A", h(9), h(1)), p("B", 14)], h(8))
+        self.assertEqual(estimer(t, h(9.2), trois_km).etat, Etat.A_QUAI)
+        self.assertEqual(estimer(t, h(12), trois_km).etat, Etat.EN_ROUTE)
+
+    def test_depart_repare_jamais_apres_l_arrivee_suivante(self):
+        t = Train([p("A", 0), Passage("B", h(4), None), p("C", 4.1)], T0)
+        self.assertEqual(estimer(t, h(2), trois_km).etat, Etat.EN_ROUTE)
+
     def test_lissage_la_gare_annulee_ne_repousse_pas_les_autres(self):
         lisseur = Lisseur(tolerance_s=0, biais_s=10)
         t = Train([p("A", 0), p("B", 5, True), p("C", 5.2), p("D", 10)], T0)

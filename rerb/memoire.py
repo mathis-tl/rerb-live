@@ -102,10 +102,10 @@ class Memoire:
         presentes, annulees = {p.gare for p in desservies}, {p.gare for p in passages if p.annule}
         anciennes = [p for p in self._precedent.get(cle, []) if not p.annule and p.gare not in annulees]
         connues_avant = {p.gare for p in self._precedent.get(cle, [])}
-        if desservies:
-            ancre = next((i for i, p in enumerate(anciennes) if p.gare in presentes), 0)
-        else:   # il ne reste que des gares annulées : le train finit à la dernière gare desservie
-            ancre = len(anciennes) if annulees & connues_avant else 0
+        # Aucune gare desservie en commun, mais des gares connues : la suite est annulée, ou une suite annulée vient d'être rétablie
+        # (trains limités à Antony puis prolongés, 25/12/2026). Tout ce qui était desservi est alors derrière le train.
+        defaut = len(anciennes) if (presentes | annulees) & connues_avant else 0
+        ancre = next((i for i, p in enumerate(anciennes) if p.gare in presentes), defaut)
         retirees = [replace(p, reconstruit=True) for p in anciennes[:ancre]]
         suivante = (desservies[0].arrivee or desservies[0].depart) if desservies else None
         for i in range(len(retirees) - 1, -1, -1):
